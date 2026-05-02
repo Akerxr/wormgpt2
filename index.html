@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AKRGPT - NVIDIA REASONING</title>
+    <style>
+        :root { --red: #ff0000; --green: #00ff00; --bg: #050505; }
+        body { margin: 0; background: var(--bg); color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; }
+        header { padding: 20px; text-align: center; border-bottom: 2px solid var(--red); box-shadow: 0 0 15px var(--red); }
+        h1 { color: var(--red); font-size: 2.5rem; margin: 0; text-shadow: 0 0 10px var(--red); }
+        #status { padding: 10px; text-align: center; font-weight: bold; background: #111; font-size: 0.9rem; }
+        #chat-container { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .msg { max-width: 85%; padding: 12px; border-radius: 10px; border: 1px solid var(--red); line-height: 1.6; }
+        .user { align-self: flex-start; background: #151515; border-right: 4px solid var(--red); }
+        .ai { align-self: flex-end; background: #000; border-left: 4px solid var(--red); }
+        .input-box { padding: 20px; background: #0a0a0a; display: flex; gap: 10px; border-top: 1px solid #222; }
+        input { flex: 1; padding: 15px; background: #000; border: 1px solid #333; color: var(--red); border-radius: 5px; outline: none; }
+        button { padding: 0 30px; background: transparent; color: var(--red); border: 2px solid var(--red); border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: var(--red); color: #000; }
+    </style>
+</head>
+<body>
+
+<header><h1>AKRGPT</h1></header>
+<div id="status">النظام بانتظار التحقق...</div>
+
+<div id="chat-container">
+    <div class="msg ai"><b>AKRGPT:</b> مرحباً يا محمود (AKR). نظام NVIDIA Reasoning جاهز للعمل الآن.</div>
+</div>
+
+<div class="input-box">
+    <input type="text" id="userInput" placeholder="اسألني أي شيء في الفيزياء أو البرمجة...">
+    <button id="sendBtn">إرسال</button>
+</div>
+
+<script>
+    // تغيير اسم المفتاح لضمان طلب الجديد
+    let API_KEY = localStorage.getItem('akr_reasoning_key');
+    const status = document.getElementById('status');
+    const container = document.getElementById('chat-container');
+
+    async function checkKey(key) {
+        status.innerText = "جاري فحص صلاحية المفتاح...";
+        try {
+            const res = await fetch("https://openrouter.ai/api/v1/auth/key", {
+                headers: { "Authorization": `Bearer ${key}` }
+            });
+            if (res.ok) {
+                status.style.color = "var(--green)";
+                status.innerText = "✔️ تم التفعيل بنجاح! الموديل NVIDIA متصل الآن.";
+                API_KEY = key;
+                localStorage.setItem('akr_reasoning_key', key);
+            } else {
+                status.style.color = "var(--red)";
+                status.innerText = "❌ المفتاح غير صالح. تأكد من نسخه بشكل صحيح.";
+                localStorage.removeItem('akr_reasoning_key');
+            }
+        } catch (e) {
+            status.innerText = "⚠️ فشل في الاتصال بالخادم.";
+        }
+    }
+
+    if (!API_KEY) {
+        const key = prompt("أدخل مفتاح OpenRouter الخاص بك:");
+        if (key) checkKey(key);
+    } else {
+        checkKey(API_KEY);
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('userInput');
+        const text = input.value.trim();
+        if (!text || !API_KEY) return;
+
+        container.innerHTML += `<div class="msg user"><b>أنت:</b> ${text}</div>`;
+        input.value = "";
+        container.scrollTop = container.scrollHeight;
+
+        try {
+            const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${API_KEY}`,
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "https://github.com/akr-project",
+                    "X-Title": "AKRGPT"
+                },
+                body: JSON.stringify({
+                    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+                    "messages": [{"role": "user", "content": text}]
+                })
+            });
+
+            const data = await response.json();
+            
+            if (data.choices && data.choices[0]) {
+                const reply = data.choices[0].message.content;
+                container.innerHTML += `<div class="msg ai"><b>AKRGPT:</b> ${reply}</div>`;
+            } else {
+                throw new Error(data.error ? data.error.message : "السيرفر لم يستجب");
+            }
+        } catch (error) {
+            container.innerHTML += `<div class="msg ai" style="color:red;">❌ عطل: ${error.message}</div>`;
+        }
+        container.scrollTop = container.scrollHeight;
+    }
+
+    document.getElementById('sendBtn').onclick = sendMessage;
+    document.getElementById('userInput').onkeypress = (e) => { if(e.key === 'Enter') sendMessage(); };
+</script>
+
+</body>
+</html>
